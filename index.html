@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Destino Arena — Tickets vendidos</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#080808;color:#f2f2f2;font-family:'DM Sans',sans-serif;padding:20px;max-width:1000px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}
+header img{height:44px}
+small,.sub{color:#999}
+h1{font-size:24px;margin-bottom:16px}
+a{color:#8B5CF6;text-decoration:none}
+.grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{background:#111;border:1px solid #222;border-radius:12px;overflow:hidden;color:inherit;display:block}
+.card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.card div{padding:14px}
+.num{font-family:'DM Mono',monospace}
+.grande{font-size:36px;color:#8B5CF6}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:16px 0}
+.kpi{background:#111;border:1px solid #222;border-radius:12px;padding:16px}
+.tabla{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid #222;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:#999;font-weight:500}
+</style>
+</head>
+<body>
+<header>
+  <a href="#"><img src="images/logo.png" alt="Destino Arena"></a>
+  <small id="hora"></small>
+</header>
+<main id="vista">Cargando…</main>
+<script>
+// Pegar acá la URL de la implementación de Apps Script (termina en /exec)
+const API_URL = 'PEGAR_URL_APPS_SCRIPT';
+
+let datos = null;
+const n = v => v.toLocaleString('es-AR');
+const fecha = f => f.split('-').reverse().join('/');
+
+function sumar(dias) {
+  const t = { genCom: 0, genInv: 0, vipCom: 0, vipInv: 0 };
+  dias.forEach(d => Object.keys(t).forEach(k => t[k] += d[k]));
+  t.gen = t.genCom + t.genInv;
+  t.vip = t.vipCom + t.vipInv;
+  t.total = t.gen + t.vip;
+  return t;
+}
+
+const bloque = (titulo, total, com, inv) =>
+  `<div class="kpi"><div class="sub">${titulo}</div><div class="num grande">${n(total)}</div>
+   <div class="sub">${n(com)} compradas · ${n(inv)} invitaciones</div></div>`;
+
+function dibujar() {
+  if (!datos) return;
+  const ev = datos.eventos.find(e => e.id === location.hash.slice(1));
+  const vista = document.getElementById('vista');
+  if (!ev) {
+    vista.innerHTML = '<h1>Tickets vendidos</h1><div class="grilla">' + datos.eventos.map(e => {
+      const t = sumar(e.dias);
+      return `<a class="card" href="#${e.id}"><img src="images/${e.id}.jpg" alt=""><div><strong>${e.nombre}</strong>
+        ${e.error ? '<div class="sub">No se pudo leer la planilla</div>'
+          : `<div class="num grande">${n(t.total)}</div><div class="sub">General ${n(t.gen)} · VIP ${n(t.vip)}</div>`}</div></a>`;
+    }).join('') + '</div>';
+    return;
+  }
+  const t = sumar(ev.dias);
+  vista.innerHTML = `<p><a href="#">← Todos los eventos</a></p><h1>${ev.nombre}</h1>` + (ev.error
+    ? '<p class="sub">No se pudo leer la planilla de este evento.</p>'
+    : `<div class="kpis">
+        ${bloque('Total', t.total, t.genCom + t.vipCom, t.genInv + t.vipInv)}
+        ${bloque('General', t.gen, t.genCom, t.genInv)}
+        ${bloque('VIP', t.vip, t.vipCom, t.vipInv)}
+      </div>
+      <div class="tabla"><table>
+        <tr><th>Fecha</th><th>General compradas</th><th>General invitaciones</th><th>VIP compradas</th><th>VIP invitaciones</th><th>Total</th></tr>
+        ${[...ev.dias].sort((a, b) => b.fecha.localeCompare(a.fecha)).map(d =>
+          `<tr class="num"><td>${fecha(d.fecha)}</td><td>${n(d.genCom)}</td><td>${n(d.genInv)}</td><td>${n(d.vipCom)}</td><td>${n(d.vipInv)}</td><td>${n(sumar([d]).total)}</td></tr>`).join('')}
+      </table></div>`);
+}
+
+async function cargar() {
+  try {
+    const r = await fetch(API_URL);
+    if (!r.ok) throw new Error(r.status);
+    datos = await r.json();
+    document.getElementById('hora').textContent = 'Actualizado ' + new Date(datos.actualizado).toLocaleTimeString('es-AR');
+    dibujar();
+  } catch (e) {
+    if (!datos) document.getElementById('vista').textContent = 'No se pudieron cargar los datos.';
+    else document.getElementById('hora').textContent = 'Sin actualizar: falló la última consulta';
+  }
+}
+
+addEventListener('hashchange', dibujar);
+cargar();
+setInterval(cargar, 60000);
+</script>
+</body>
+</html>
