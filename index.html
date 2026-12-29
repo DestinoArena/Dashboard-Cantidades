@@ -52,6 +52,29 @@ function sumar(dias) {
   return t;
 }
 
+// El Sunset Pack incluye una entrada General a cada evento sunset (todos menos Loco Dice)
+const CON_PACK = ['nick-warren', 'chris-stassy', 'bart-skils', 'danny-avila', 'cuartero'];
+
+function sumarPacks(json) {
+  const pack = json.eventos.find(e => e.id === 'sunset-nights');
+  if (!pack) return json;
+  json.eventos.filter(e => CON_PACK.includes(e.id) && !e.error).forEach(ev => {
+    const porFecha = new Map(ev.dias.map(d => [d.fecha, { ...d }]));
+    pack.dias.forEach(p => {
+      const d = porFecha.get(p.fecha) || { fecha: p.fecha, genCom: 0, genInv: 0, vipCom: 0, vipInv: 0 };
+      ['genCom', 'genInv', 'vipCom', 'vipInv'].forEach(k => d[k] += p[k]);
+      porFecha.set(p.fecha, d);
+    });
+    ev.dias = [...porFecha.values()];
+    ev.packs = sumar(pack.dias).total;
+    ev.faltaPack = !!pack.error;
+  });
+  return json;
+}
+
+const notaPack = e => e.faltaPack ? '<p class="sub">Faltan los Sunset Pack: no se pudo leer su planilla.</p>'
+  : e.packs ? `<p class="sub">Incluye ${n(e.packs)} entradas General de Sunset Pack.</p>` : '';
+
 const bloque = (titulo, total, com, inv) =>
   `<div class="kpi"><div class="sub">${titulo}</div><div class="num grande">${n(total)}</div>
    <div class="sub">${n(com)} compradas · ${n(inv)} invitaciones</div></div>`;
@@ -65,14 +88,14 @@ function dibujar() {
       const t = sumar(e.dias);
       return `<a class="card" href="#${e.id}"><img src="images/${e.id}.jpg" alt=""><div><strong>${e.nombre}</strong>
         ${e.error ? '<div class="sub">No se pudo leer la planilla</div>'
-          : `<div class="num grande">${n(t.total)}</div><div class="sub">General ${n(t.gen)} · VIP ${n(t.vip)}</div>`}</div></a>`;
+          : `<div class="num grande">${n(t.total)}</div><div class="sub">General ${n(t.gen)} · VIP ${n(t.vip)}</div>${notaPack(e)}`}</div></a>`;
     }).join('') + '</div>';
     return;
   }
   const t = sumar(ev.dias);
   vista.innerHTML = `<p><a href="#">← Todos los eventos</a></p><h1>${ev.nombre}</h1>` + (ev.error
     ? '<p class="sub">No se pudo leer la planilla de este evento.</p>'
-    : `<div class="kpis">
+    : `${notaPack(ev)}<div class="kpis">
         ${bloque('Total', t.total, t.genCom + t.vipCom, t.genInv + t.vipInv)}
         ${bloque('General', t.gen, t.genCom, t.genInv)}
         ${bloque('VIP', t.vip, t.vipCom, t.vipInv)}
@@ -88,7 +111,7 @@ async function cargar() {
   try {
     const r = await fetch(API_URL);
     if (!r.ok) throw new Error(r.status);
-    datos = await r.json();
+    datos = sumarPacks(await r.json());
     document.getElementById('hora').textContent = 'Actualizado ' + new Date(datos.actualizado).toLocaleTimeString('es-AR');
     dibujar();
   } catch (e) {
